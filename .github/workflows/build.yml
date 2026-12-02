@@ -43,35 +43,45 @@ jobs:
       - name: Find Project & Build Debug APK
         run: |
           GRADLEW_PATH=$(find . -maxdepth 5 -name "gradlew" -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+          SETTINGS_PATH=$(find . -maxdepth 5 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+          BUILD_PATH=$(find . -maxdepth 4 \( -name "build.gradle" -o -name "build.gradle.kts" \) -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+
+          if [ -z "$GRADLEW_PATH" ] && [ -z "$SETTINGS_PATH" ] && [ -z "$BUILD_PATH" ]; then
+            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" -not -path "*/.git/*" | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Found zip archive: $ZIP_FILE, extracting..."
+              unzip -oq "$ZIP_FILE" -d ./extracted_project || python3 -m zipfile -e "$ZIP_FILE" ./extracted_project
+              GRADLEW_PATH=$(find ./extracted_project -maxdepth 5 -name "gradlew" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+              SETTINGS_PATH=$(find ./extracted_project -maxdepth 5 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+              BUILD_PATH=$(find ./extracted_project -maxdepth 4 \( -name "build.gradle" -o -name "build.gradle.kts" \) | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+            fi
+          fi
 
           if [ -n "$GRADLEW_PATH" ]; then
             PROJECT_DIR=$(dirname "$GRADLEW_PATH")
             echo "Found gradlew in: $PROJECT_DIR"
             cd "$PROJECT_DIR"
             if [ -f "./gradle/wrapper/gradle-wrapper.jar" ]; then
+              sed -i 's/\r$//' ./gradlew
               chmod +x ./gradlew
               ./gradlew assembleDebug --stacktrace
             else
               echo "gradle-wrapper.jar missing, running system gradle..."
               gradle assembleDebug --stacktrace
             fi
-          else
-            SETTINGS_PATH=$(find . -maxdepth 5 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+          elif [ -n "$SETTINGS_PATH" ] || [ -n "$BUILD_PATH" ]; then
             if [ -n "$SETTINGS_PATH" ]; then
               PROJECT_DIR=$(dirname "$SETTINGS_PATH")
             else
-              BUILD_PATH=$(find . -maxdepth 4 \( -name "build.gradle" -o -name "build.gradle.kts" \) -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
-              if [ -n "$BUILD_PATH" ]; then
-                PROJECT_DIR=$(dirname "$BUILD_PATH")
-              else
-                FILES=$(find . -maxdepth 3 -not -path "*/.git*" | tr '\n' ' ')
-                echo "::error::No Gradle project found! Files in repo: $FILES"
-                exit 1
-              fi
+              PROJECT_DIR=$(dirname "$BUILD_PATH")
             fi
             echo "gradlew missing, building with system gradle in: $PROJECT_DIR"
             cd "$PROJECT_DIR"
             gradle assembleDebug --stacktrace
+          else
+            FILES=$(find . -maxdepth 3 -not -path "*/.git*" | tr '\n' ' ')
+            echo "::error::No Gradle project found! Files in repo: $FILES"
+            exit 1
           fi
 
       - name: Find APK
