@@ -17,26 +17,14 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      GIT_DEFAULT_HASH: sha256
 
     steps:
       - name: Checkout Repository
-        id: checkout
-        continue-on-error: true
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
-          fetch-depth: 1
-
-      - name: Fallback Checkout (SHA-256)
-        if: steps.checkout.outcome != 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -e
-          rm -rf .git
-          git init --object-format=sha256
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
-          git fetch --depth=1 origin "${{ github.sha }}" || git fetch --depth=1 origin "${{ github.ref_name }}"
-          git checkout -f FETCH_HEAD
+          ref: ${{ github.ref }}
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
@@ -58,13 +46,13 @@ jobs:
             exit 1
           fi
 
-          chmod +x "$PROJECT_DIR/gradlew"
-
+          # যদি gradle-wrapper.jar মিসিং থাকে তবে wrapper জেনারেট করবে
           if [ ! -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
             echo "gradle-wrapper.jar missing, generating wrapper..."
-            cd "$PROJECT_DIR"
-            gradle wrapper --gradle-version 8.7
+            (cd "$PROJECT_DIR" && gradle wrapper --gradle-version 8.7)
           fi
+
+          chmod +x "$PROJECT_DIR/gradlew"
 
       - name: Build Debug APK
         run: |
