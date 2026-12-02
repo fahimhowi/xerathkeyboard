@@ -40,45 +40,39 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Prepare Gradle & Permissions
+      - name: Find Project & Build Debug APK
         run: |
-          GRADLEW_PATH=$(find . -maxdepth 4 -name "gradlew" -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+          GRADLEW_PATH=$(find . -maxdepth 5 -name "gradlew" -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
 
           if [ -n "$GRADLEW_PATH" ]; then
             PROJECT_DIR=$(dirname "$GRADLEW_PATH")
             echo "Found gradlew in: $PROJECT_DIR"
+            cd "$PROJECT_DIR"
+            if [ -f "./gradle/wrapper/gradle-wrapper.jar" ]; then
+              chmod +x ./gradlew
+              ./gradlew assembleDebug --stacktrace
+            else
+              echo "gradle-wrapper.jar missing, running system gradle..."
+              gradle assembleDebug --stacktrace
+            fi
           else
-            SETTINGS_PATH=$(find . -maxdepth 4 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+            SETTINGS_PATH=$(find . -maxdepth 5 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
             if [ -n "$SETTINGS_PATH" ]; then
               PROJECT_DIR=$(dirname "$SETTINGS_PATH")
-              echo "gradlew missing, found Gradle project in: $PROJECT_DIR"
             else
-              BUILD_PATH=$(find . -maxdepth 3 \( -name "build.gradle" -o -name "build.gradle.kts" \) -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+              BUILD_PATH=$(find . -maxdepth 4 \( -name "build.gradle" -o -name "build.gradle.kts" \) -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
               if [ -n "$BUILD_PATH" ]; then
                 PROJECT_DIR=$(dirname "$BUILD_PATH")
-                echo "gradlew missing, found build.gradle in: $PROJECT_DIR"
               else
-                echo "ERROR: No gradlew or Gradle project files found!"
-                echo "Repository files:"
-                find . -maxdepth 3 -not -path "*/.git*"
+                FILES=$(find . -maxdepth 3 -not -path "*/.git*" | tr '\n' ' ')
+                echo "::error::No Gradle project found! Files in repo: $FILES"
                 exit 1
               fi
             fi
-            (cd "$PROJECT_DIR" && gradle wrapper --gradle-version 8.7)
+            echo "gradlew missing, building with system gradle in: $PROJECT_DIR"
+            cd "$PROJECT_DIR"
+            gradle assembleDebug --stacktrace
           fi
-
-          if [ ! -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
-            echo "gradle-wrapper.jar missing, generating wrapper..."
-            (cd "$PROJECT_DIR" && gradle wrapper --gradle-version 8.7)
-          fi
-
-          chmod +x "$PROJECT_DIR/gradlew"
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-      - name: Build Debug APK
-        run: |
-          cd "$PROJECT_DIR"
-          ./gradlew assembleDebug --stacktrace
 
       - name: Find APK
         run: |
