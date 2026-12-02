@@ -35,15 +35,36 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.7'
+
       - name: Prepare Gradle & Permissions
         run: |
-          if [ -f "./gradlew" ]; then
-            PROJECT_DIR="."
-          elif [ -f "./XerathKeyboard/gradlew" ]; then
-            PROJECT_DIR="./XerathKeyboard"
+          GRADLEW_PATH=$(find . -maxdepth 4 -name "gradlew" -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+
+          if [ -n "$GRADLEW_PATH" ]; then
+            PROJECT_DIR=$(dirname "$GRADLEW_PATH")
+            echo "Found gradlew in: $PROJECT_DIR"
           else
-            echo "ERROR: gradlew not found!"
-            exit 1
+            SETTINGS_PATH=$(find . -maxdepth 4 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+            if [ -n "$SETTINGS_PATH" ]; then
+              PROJECT_DIR=$(dirname "$SETTINGS_PATH")
+              echo "gradlew missing, found Gradle project in: $PROJECT_DIR"
+            else
+              BUILD_PATH=$(find . -maxdepth 3 \( -name "build.gradle" -o -name "build.gradle.kts" \) -not -path "*/.git/*" | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+              if [ -n "$BUILD_PATH" ]; then
+                PROJECT_DIR=$(dirname "$BUILD_PATH")
+                echo "gradlew missing, found build.gradle in: $PROJECT_DIR"
+              else
+                echo "ERROR: No gradlew or Gradle project files found!"
+                echo "Repository files:"
+                find . -maxdepth 3 -not -path "*/.git*"
+                exit 1
+              fi
+            fi
+            (cd "$PROJECT_DIR" && gradle wrapper --gradle-version 8.7)
           fi
 
           if [ ! -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
@@ -52,14 +73,12 @@ jobs:
           fi
 
           chmod +x "$PROJECT_DIR/gradlew"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build Debug APK
         run: |
-          if [ -f "./gradlew" ]; then
-            ./gradlew assembleDebug --stacktrace
-          else
-            ./XerathKeyboard/gradlew -p XerathKeyboard assembleDebug --stacktrace
-          fi
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --stacktrace
 
       - name: Find APK
         run: |
